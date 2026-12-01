@@ -18,6 +18,9 @@ package org.apache.netbeans.nbm;
 import java.io.File;
 import java.io.FileOutputStream;
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.time.Instant;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.jar.Attributes;
@@ -33,11 +36,13 @@ import org.apache.maven.execution.MavenSession;
 import org.apache.maven.project.MavenProject;
 import org.apache.maven.repository.internal.MavenRepositorySystemUtils;
 import org.apache.netbeans.nbm.handlers.NbmApplicationArtifactHandler;
+import org.apache.netbeans.nbm.stubs.MavenProjectWithOutputTimestampStub;
 import org.eclipse.aether.DefaultRepositorySystemSession;
 import org.eclipse.aether.internal.impl.DefaultLocalPathComposer;
 import org.eclipse.aether.internal.impl.SimpleLocalRepositoryManagerFactory;
 import org.eclipse.aether.repository.LocalRepository;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
 
@@ -46,6 +51,9 @@ import org.mockito.Mockito;
  */
 @MojoTest
 class CreateNbmMojoTest {
+
+    /** The nbm build folder of the nbm-nbm-reproducible test project. */
+    private static final String REPRODUCIBLE_NBM_DIR = "target/test-harness/project-nbm-nbm-reproducible/target/nbm";
 
     @Test
     @InjectMojo(goal = "nbm", pom = "src/test/resources/unit/nbm-pom/plugin-config.xml")
@@ -103,6 +111,30 @@ class CreateNbmMojoTest {
         MojoExtension.setVariableValueToObject(createnbmmojo, "session", newTestMavenSession());
         createDummyJarApp("project-nbm-nbm-withcontent-site");
         createnbmmojo.execute();
+    }
+
+    @Test
+    @InjectMojo(goal = "nbm", pom = "src/test/resources/unit/nbm-nbm-reproducible/plugin-config.xml")
+    // same as OpenIDE-Module in the dummy jar, as in a real module
+    @MojoParameter(name = "codeNameBase", value = "test")
+    @MojoParameter(name = "finalName", value = "foo")
+    @MojoParameter(name = "nbmJavahelpSource", value = "${project.basedir}/target/test-classes/unit/nbm-nbm-reproducible/notexisting.help")
+    void testInstallTimeFromOutputTimestamp(CreateNbmMojo createnbmmojo) throws Exception {
+        assertNotNull(createnbmmojo);
+        createDummyJarApp("project-nbm-nbm-reproducible");
+
+        createnbmmojo.execute();
+
+        String tracking = readReproducibleUpdateTracking();
+        long expected = Instant.parse(MavenProjectWithOutputTimestampStub.OUTPUT_TIMESTAMP).toEpochMilli();
+        assertTrue(tracking.contains("install_time=\"" + expected + "\""),
+                "install_time comes from project.build.outputTimestamp: " + tracking);
+    }
+
+    /** The update tracking file that genlist wrote in the cluster of the nbm-nbm-reproducible test project. */
+    private static String readReproducibleUpdateTracking() throws IOException {
+        File trackingFile = new File(MojoExtension.getBasedir(), REPRODUCIBLE_NBM_DIR + "/clusters/extra/update_tracking/test.xml");
+        return new String(Files.readAllBytes(trackingFile.toPath()), StandardCharsets.UTF_8);
     }
 
     private void createDummyJarApp(String folder) throws IOException {

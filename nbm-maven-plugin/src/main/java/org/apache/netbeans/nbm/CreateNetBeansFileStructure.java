@@ -27,6 +27,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.FileSystem;
 import java.nio.file.FileSystems;
 import java.nio.file.Files;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
@@ -35,6 +36,7 @@ import java.util.HashMap;
 import java.util.Hashtable;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.jar.Attributes;
 import java.util.jar.JarFile;
 import java.util.jar.JarInputStream;
@@ -420,9 +422,13 @@ public abstract class CreateNetBeansFileStructure extends AbstractNbmMojo {
         pattern.setIncludes("**");
         makeTask.setModule("modules" + File.separator + moduleJarName + ".jar");
         makeTask.setOutputfiledir(clusterDir);
+        Optional<Instant> outputTimestamp = getOutputTimestamp(project);
         try {
             makeTask.execute();
-        } catch (BuildException e) {
+            if (outputTimestamp.isPresent()) {
+                ReproducibleNbm.setInstallTime(clusterDir, outputTimestamp.get());
+            }
+        } catch (BuildException | IOException e) {
             getLog().error("Cannot Generate nbm list");
             throw new MojoExecutionException(e.getMessage(), e);
         }
