@@ -22,6 +22,7 @@ import java.io.File;
 import java.io.FileReader;
 import java.io.IOException;
 import java.io.Reader;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
@@ -30,6 +31,7 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
 
@@ -356,8 +358,18 @@ public abstract class AbstractNbmMojo extends AbstractNetbeansMojo {
     }
 
     protected static Date getOutputTimestampOrNow(MavenProject project) {
-        return MavenArchiver.parseBuildOutputTimestamp(project.getProperties().getProperty("project.build.outputTimestamp"))
+        return getOutputTimestamp(project)
                 .map(Date::from)
                 .orElseGet(Date::new);
+    }
+
+    /**
+     * The {@code project.build.outputTimestamp} of the project, for reproducible builds.
+     *
+     * @param project the project
+     * @return the timestamp, or empty when the property is not set or is not a timestamp
+     */
+    protected static Optional<Instant> getOutputTimestamp(MavenProject project) {
+        return MavenArchiver.parseBuildOutputTimestamp(project.getProperties().getProperty("project.build.outputTimestamp"));
     }
 }
