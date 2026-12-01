@@ -21,6 +21,7 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.time.Instant;
+import java.time.ZoneOffset;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.jar.Attributes;
@@ -43,6 +44,8 @@ import org.eclipse.aether.DefaultRepositorySystemSession;
 import org.eclipse.aether.internal.impl.DefaultLocalPathComposer;
 import org.eclipse.aether.internal.impl.SimpleLocalRepositoryManagerFactory;
 import org.eclipse.aether.repository.LocalRepository;
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -157,6 +160,37 @@ class CreateNbmMojoTest {
                         "like a clean build, the nbm has no update tracking: " + entry.getName());
             }
         }
+    }
+
+    @Test
+    @InjectMojo(goal = "nbm", pom = "src/test/resources/unit/nbm-nbm-reproducible/plugin-config.xml")
+    @MojoParameter(name = "codeNameBase", value = "test")
+    @MojoParameter(name = "finalName", value = "foo")
+    @MojoParameter(name = "nbmJavahelpSource", value = "${project.basedir}/target/test-classes/unit/nbm-nbm-reproducible/notexisting.help")
+    void testReproducibleNbmWithOutputTimestamp(CreateNbmMojo createnbmmojo) throws Exception {
+        assertNotNull(createnbmmojo);
+        createDummyJarApp("project-nbm-nbm-reproducible");
+        File nbm = reproducibleNbm();
+
+        createnbmmojo.execute();
+        byte[] first = Files.readAllBytes(nbm.toPath());
+        // wait past the 2 s resolution of zip entry times, so that a time from the clock would differ
+        Thread.sleep(2100);
+        createnbmmojo.execute();
+        byte[] second = Files.readAllBytes(nbm.toPath());
+
+        assertArrayEquals(first, second, "two builds with the same project.build.outputTimestamp give the same nbm");
+        try (ZipFile zip = new ZipFile(nbm)) {
+            for (ZipEntry entry : Collections.list(zip.entries())) {
+                assertEquals(Instant.parse(MavenProjectWithOutputTimestampStub.OUTPUT_TIMESTAMP),
+                        localDosTimeAsUtc(entry), "entry time of " + entry.getName());
+            }
+        }
+    }
+
+    /** The local DOS time fields of the entry, read as UTC (as maven-archiver writes them). */
+    private static Instant localDosTimeAsUtc(ZipEntry entry) {
+        return entry.getTimeLocal().toInstant(ZoneOffset.UTC);
     }
 
     /** The nbm file of the nbm-nbm-reproducible test project. */

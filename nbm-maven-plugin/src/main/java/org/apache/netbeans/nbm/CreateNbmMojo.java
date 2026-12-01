@@ -22,9 +22,11 @@ import java.io.File;
 import java.io.IOException;
 import java.net.URL;
 import java.text.SimpleDateFormat;
+import java.time.Instant;
 import java.util.Calendar;
 import java.util.Iterator;
 import java.util.List;
+import java.util.Optional;
 
 import org.apache.maven.model.Developer;
 import org.apache.maven.model.License;
@@ -319,6 +321,15 @@ public final class CreateNbmMojo extends CreateNetBeansFileStructure {
             nbmTask.execute();
         } catch (BuildException e) {
             throw new MojoExecutionException("Cannot Generate nbm file:" + e.getMessage(), e);
+        }
+        Optional<Instant> outputTimestamp = getOutputTimestamp(project);
+        if (outputTimestamp.isPresent()) {
+            // makenbm takes the entry times from the files, which this build has just written
+            try {
+                ReproducibleNbm.setEntryTimes(nbmFile, outputTimestamp.get());
+            } catch (IOException ex) {
+                throw new MojoExecutionException("Cannot set the entry times of " + nbmFile, ex);
+            }
         }
         try {
             File nbmfile = new File(buildDir, nbmFile.getName());

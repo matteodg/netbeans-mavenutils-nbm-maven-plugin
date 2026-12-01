@@ -20,10 +20,20 @@ package org.apache.netbeans.nbm;
 
 import java.io.File;
 import java.io.IOException;
+import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.nio.file.StandardCopyOption;
 import java.time.Instant;
+import java.util.Enumeration;
+import java.util.TimeZone;
 import java.util.regex.Pattern;
+import org.apache.commons.compress.archivers.zip.X000A_NTFS;
+import org.apache.commons.compress.archivers.zip.X5455_ExtendedTimestamp;
+import org.apache.commons.compress.archivers.zip.ZipArchiveEntry;
+import org.apache.commons.compress.archivers.zip.ZipArchiveOutputStream;
+import org.apache.commons.compress.archivers.zip.ZipFile;
+import org.apache.commons.compress.archivers.zip.ZipShort;
 
 /**
  * Makes the NBM output depend on {@code project.build.outputTimestamp} instead of the clock.
@@ -76,6 +86,41 @@ final class ReproducibleNbm {
             if (!fixed.equals(xml)) {
                 Files.write(file.toPath(), fixed.getBytes(StandardCharsets.UTF_8));
             }
+        }
+    }
+
+    /**
+     * Sets the time of every entry in a zip file. The compressed data of each entry is copied as it is,
+     * so the content and a jar signature stay the same.
+     *
+     * @param zip the zip file to change in place
+     * @param time the entry time; like {@code maven-archiver}, the local DOS time fields show it in UTC
+     * @throws IOException if the zip file cannot be read or written
+     */
+    static void setEntryTimes(File zip, Instant time) throws IOException {
+        long millis = time.toEpochMilli();
+        long dosTime = millis - TimeZone.getDefault().getOffset(millis);
+        File tmp = new File(zip.getParentFile(), zip.getName() + ".tmp");
+        try (ZipFile in = ZipFile.builder().setFile(zip).get();
+                ZipArchiveOutputStream out = new ZipArchiveOutputStream(tmp)) {
+            Enumeration<ZipArchiveEntry> entries = in.getEntriesInPhysicalOrder();
+            while (entries.hasMoreElements()) {
+                ZipArchiveEntry entry = entries.nextElement();
+                ZipArchiveEntry copy = new ZipArchiveEntry(entry);
+                removeExtraField(copy, X5455_ExtendedTimestamp.HEADER_ID);
+                removeExtraField(copy, X000A_NTFS.HEADER_ID);
+                copy.setTime(dosTime);
+                try (InputStream raw = in.getRawInputStream(entry)) {
+                    out.addRawArchiveEntry(copy, raw);
+                }
+            }
+        }
+        Files.move(tmp.toPath(), zip.toPath(), StandardCopyOption.REPLACE_EXISTING);
+    }
+
+    private static void removeExtraField(ZipArchiveEntry entry, ZipShort headerId) {
+        if (entry.getExtraField(headerId) != null) {
+            entry.removeExtraField(headerId);
         }
     }
 }
