@@ -424,6 +424,9 @@ public abstract class CreateNetBeansFileStructure extends AbstractNbmMojo {
         makeTask.setOutputfiledir(clusterDir);
         Optional<Instant> outputTimestamp = getOutputTimestamp(project);
         try {
+            if (outputTimestamp.isPresent()) {
+                ReproducibleNbm.deleteUpdateTracking(clusterDir);
+            }
             makeTask.execute();
             if (outputTimestamp.isPresent()) {
                 ReproducibleNbm.setInstallTime(clusterDir, outputTimestamp.get());

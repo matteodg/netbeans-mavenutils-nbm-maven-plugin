@@ -40,6 +40,23 @@ final class ReproducibleNbm {
     }
 
     /**
+     * Deletes the update tracking files of a previous build. {@code genlist} lists the files of the
+     * cluster with their CRC before it writes the new tracking file, so a tracking file left by a
+     * previous build would be listed with the CRC of its old content.
+     *
+     * @param clusterDir the cluster folder of this module, for example {@code target/nbm/clusters/extra}
+     * @throws IOException if a file cannot be deleted
+     */
+    static void deleteUpdateTracking(File clusterDir) throws IOException {
+        File[] files = new File(clusterDir, UPDATE_TRACKING).listFiles((dir, name) -> name.endsWith(".xml"));
+        if (files != null) {
+            for (File file : files) {
+                Files.delete(file.toPath());
+            }
+        }
+    }
+
+    /**
      * Sets {@code install_time} in the update tracking files that {@code genlist} wrote; it uses the
      * current time.
      *

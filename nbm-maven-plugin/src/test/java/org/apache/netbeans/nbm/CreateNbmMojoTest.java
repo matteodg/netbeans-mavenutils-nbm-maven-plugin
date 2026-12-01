@@ -27,6 +27,8 @@ import java.util.jar.Attributes;
 import java.util.jar.JarEntry;
 import java.util.jar.JarOutputStream;
 import java.util.jar.Manifest;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipFile;
 import org.apache.maven.api.plugin.testing.InjectMojo;
 import org.apache.maven.api.plugin.testing.MojoExtension;
 import org.apache.maven.api.plugin.testing.MojoParameter;
@@ -41,6 +43,7 @@ import org.eclipse.aether.DefaultRepositorySystemSession;
 import org.eclipse.aether.internal.impl.DefaultLocalPathComposer;
 import org.eclipse.aether.internal.impl.SimpleLocalRepositoryManagerFactory;
 import org.eclipse.aether.repository.LocalRepository;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import org.junit.jupiter.api.Test;
@@ -129,6 +132,36 @@ class CreateNbmMojoTest {
         long expected = Instant.parse(MavenProjectWithOutputTimestampStub.OUTPUT_TIMESTAMP).toEpochMilli();
         assertTrue(tracking.contains("install_time=\"" + expected + "\""),
                 "install_time comes from project.build.outputTimestamp: " + tracking);
+    }
+
+    @Test
+    @InjectMojo(goal = "nbm", pom = "src/test/resources/unit/nbm-nbm-reproducible/plugin-config.xml")
+    @MojoParameter(name = "codeNameBase", value = "test")
+    @MojoParameter(name = "finalName", value = "foo")
+    @MojoParameter(name = "nbmJavahelpSource", value = "${project.basedir}/target/test-classes/unit/nbm-nbm-reproducible/notexisting.help")
+    void testIncrementalNbmHasNoStaleUpdateTracking(CreateNbmMojo createnbmmojo) throws Exception {
+        assertNotNull(createnbmmojo);
+        createDummyJarApp("project-nbm-nbm-reproducible");
+
+        createnbmmojo.execute();
+        // the second run finds the update_tracking file that the first run left in the cluster
+        createnbmmojo.execute();
+
+        String tracking = readReproducibleUpdateTracking();
+        // makenbm packs the files that the tracking file lists; a stale copy listed itself
+        assertFalse(tracking.contains("name=\"update_tracking/"),
+                "update tracking does not list a stale copy of itself: " + tracking);
+        try (ZipFile zip = new ZipFile(reproducibleNbm())) {
+            for (ZipEntry entry : Collections.list(zip.entries())) {
+                assertFalse(entry.getName().startsWith("netbeans/update_tracking/"),
+                        "like a clean build, the nbm has no update tracking: " + entry.getName());
+            }
+        }
+    }
+
+    /** The nbm file of the nbm-nbm-reproducible test project. */
+    private static File reproducibleNbm() {
+        return new File(MojoExtension.getBasedir(), REPRODUCIBLE_NBM_DIR + "/foo.nbm");
     }
 
     /** The update tracking file that genlist wrote in the cluster of the nbm-nbm-reproducible test project. */
